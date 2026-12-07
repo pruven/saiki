@@ -149,9 +149,45 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  macos:
+    needs: validate
+    name: macOS app (Apple Silicon)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Rust and check Xcode
+        run: |
+          rustup update stable
+          xcrun --find metal || xcodebuild -downloadComponent MetalToolchain
+      - name: Test and package
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "15.0"
+        run: |
+          ./bin/test
+          ./bin/build
+          binary=build/Saiki.app/Contents/MacOS/saiki
+          test "$(lipo -archs "$binary")" = arm64
+          "$binary" --version
+          codesign --verify --strict build/Saiki.app
+          mkdir -p release
+          archive=saiki-macos-aarch64.zip
+          ditto -c -k --keepParent build/Saiki.app "release/$archive"
+          cd release
+          shasum -a 256 "$archive" > SHA256SUMS-macos-aarch64
+      - uses: actions/upload-artifact@v6
+        with:
+          name: saiki-macos-aarch64
+          path: |
+            release/saiki-macos-aarch64.zip
+            release/SHA256SUMS-macos-aarch64
+          if-no-files-found: error
+          compression-level: 0
+
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [linux, windows]
+    needs: [linux, windows, macos]
     runs-on: blacksmith-4vcpu-ubuntu-2604
     permissions:
       contents: write
@@ -168,7 +204,7 @@ jobs:
         run: |
           # PowerShell writes CRLF. Normalize the manifest before checking or reading filenames.
           sed 's/\r$//' SHA256SUMS-archive-linux-{x86_64,aarch64} \
-            SHA256SUMS-windows-{x86_64,arm64} > SHA256SUMS
+            SHA256SUMS-windows-{x86_64,arm64} SHA256SUMS-macos-aarch64 > SHA256SUMS
           sha256sum --check --strict SHA256SUMS
           mapfile -t packages < <(cut -d ' ' -f 3 SHA256SUMS)
           if gh release view "$GITHUB_REF_NAME" --json assets,isDraft > existing-release.json 2>/dev/null; then

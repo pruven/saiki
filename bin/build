@@ -4,5 +4,21 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 
+platform=$(uname -s)
+if [ "$platform" = Darwin ]; then
+    export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
+fi
 cargo build --locked --release --jobs "${JOBS:-3}"
-install -Dm755 target/release/saiki build/saiki
+if [ "$platform" = Darwin ]; then
+    bundle=build/Saiki.app
+    mkdir -p "$bundle/Contents/MacOS"
+    install -m755 target/release/saiki "$bundle/Contents/MacOS/saiki"
+    install -m644 packaging/macos/Info.plist "$bundle/Contents/Info.plist"
+    version=$("$bundle/Contents/MacOS/saiki" --version)
+    /usr/libexec/PlistBuddy \
+        -c "Set :CFBundleShortVersionString ${version#Saiki }" \
+        -c "Set :CFBundleVersion ${version#Saiki }" "$bundle/Contents/Info.plist"
+    codesign --force --sign - "$bundle"
+else
+    install -Dm755 target/release/saiki build/saiki
+fi

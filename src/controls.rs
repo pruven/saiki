@@ -612,6 +612,7 @@ impl Controls {
             })
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn super_key_control(&self, cx: &mut Context<Self>) -> Div {
         div()
             .flex()
@@ -980,8 +981,10 @@ impl Render for Controls {
                 },
             )))
             .child(self.position_picker(cx))
-            .child(self.fade_delay_control(cx))
-            .child(self.super_key_control(cx))
+            .child(self.fade_delay_control(cx));
+        #[cfg(not(target_os = "macos"))]
+        let body = body.child(self.super_key_control(cx));
+        let body = body
             .child(
                 div()
                     .flex()
@@ -1101,10 +1104,10 @@ impl Render for Controls {
                 )
         }
 
-        #[cfg(target_os = "windows")]
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
         {
             window
-                .id("windows-controls")
+                .id("desktop-controls")
                 .bg(rgb(0x1b1b1b))
                 .flex_col()
                 .items_center()
