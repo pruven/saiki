@@ -4,10 +4,18 @@ pub type GamerMode = Arc<AtomicBool>;
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(any(target_os = "macos", test))]
+mod macos_keys;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "linux")]
 pub use linux::{Keyboard, while_unlocked};
+#[cfg(target_os = "macos")]
+pub use macos::{Keyboard, while_unlocked};
+#[cfg(target_os = "macos")]
+pub use macos_keys::COMMAND;
 #[cfg(target_os = "windows")]
 pub use windows::{Keyboard, while_unlocked};
 
@@ -19,12 +27,15 @@ pub enum CaptureError {
     Keyboard,
     #[cfg(target_os = "linux")]
     Layout,
+    #[cfg(target_os = "macos")]
+    InputMonitoring,
     Session,
     Device,
     Overlay,
     Position,
     FadeDelay,
     Appearance,
+    #[cfg(not(target_os = "macos"))]
     SuperKeyStyle,
 }
 
@@ -35,17 +46,24 @@ impl CaptureError {
             Self::Keyboard => "No readable keyboard. Check access to /dev/input/event*.",
             #[cfg(target_os = "windows")]
             Self::Keyboard => "Could not start Windows keyboard capture.",
+            #[cfg(target_os = "macos")]
+            Self::Keyboard => "Could not start macOS keyboard capture.",
+            #[cfg(target_os = "macos")]
+            Self::InputMonitoring => {
+                "Allow Saiki in System Settings → Privacy & Security → Input Monitoring, then reopen Saiki."
+            }
             #[cfg(target_os = "linux")]
             Self::Layout => "The keyboard layout could not be loaded.",
             Self::Session => "Start capture from an active, unlocked desktop session.",
             Self::Device => "Keyboard capture stopped. Try starting it again.",
-            #[cfg(target_os = "windows")]
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
             Self::Overlay => "Could not open the overlay window.",
             #[cfg(target_os = "linux")]
             Self::Overlay => "This Wayland compositor needs layer-shell support.",
             Self::Position => "Could not save the overlay position.",
             Self::Appearance => "Could not save the appearance settings.",
             Self::FadeDelay => "Could not save the fade delay.",
+            #[cfg(not(target_os = "macos"))]
             Self::SuperKeyStyle => "Could not save the Super key display setting.",
         }
     }

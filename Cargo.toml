@@ -2,7 +2,7 @@
 name = "saiki"
 version = "0.7.1"
 edition = "2024"
-description = "On-screen keypresses and keyboard shortcuts for Wayland and Windows"
+description = "On-screen keypresses and keyboard shortcuts for Wayland, Windows, and macOS"
 license = "MIT"
 
 [dependencies]
@@ -24,6 +24,16 @@ libc = "0.2"
 wayland-client = "0.31"
 xkbcommon = "0.9"
 zbus = "5"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui = { package = "gpui-unofficial", version = "=1.29.3", default-features = false }
+gpui_platform = { package = "gpui-platform-gpui-unofficial", version = "=1.29.3", default-features = false }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent", "NSPanel", "NSRunningApplication", "NSView", "NSWindow", "objc2-core-graphics"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFData", "CFDate", "CFDictionary", "CFMachPort", "CFNumber", "CFRunLoop", "CFString"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEvent", "CGEventTypes", "CGSession"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSString"] }
+raw-window-handle = "0.6"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 gpui = { package = "gpui-unofficial", version = "=1.29.3", default-features = false }

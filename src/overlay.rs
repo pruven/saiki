@@ -13,6 +13,9 @@ const CARD_WIDTH: f32 = 340.;
 const CARD_HEIGHT: f32 = 50.;
 const GUTTER: f32 = 18.;
 const SURFACE_WIDTH: f32 = CARD_WIDTH + GUTTER + 44.;
+#[cfg(target_os = "macos")]
+const GAME_SLOT_WIDTH: f32 = 210.;
+#[cfg(not(target_os = "macos"))]
 const GAME_SLOT_WIDTH: f32 = 82.;
 const GAME_CAP_HEIGHT: f32 = 42.;
 const ENTER: Duration = Duration::from_millis(360);
@@ -100,6 +103,7 @@ impl Overlay {
         cx.notify();
     }
 
+    #[cfg(not(target_os = "macos"))]
     pub fn set_super_key_style(&mut self, style: SuperKeyStyle, cx: &mut Context<Self>) {
         self.super_key_style = style;
         cx.notify();
@@ -539,6 +543,10 @@ fn open(
     populate: impl FnOnce(&mut Overlay),
 ) -> anyhow::Result<WindowHandle<Overlay>> {
     let height = surface_height(appearance);
+    #[cfg(target_os = "macos")]
+    let display = placement_display(cx).ok_or_else(|| anyhow::anyhow!("no display for overlay"))?;
+    #[cfg(target_os = "macos")]
+    let bounds = macos_overlay_bounds(position, display.visible_bounds(), height);
     #[cfg(target_os = "linux")]
     let display = matches!(position, Position::Custom { .. })
         .then(|| placement_display(cx))
@@ -567,17 +575,16 @@ fn open(
         }
         _ => None,
     };
+    #[cfg(not(target_os = "macos"))]
+    let bounds = Bounds::new(point(px(0.), px(0.)), size(px(SURFACE_WIDTH), px(height)));
     let handle = cx.open_window(
         WindowOptions {
             titlebar: None,
-            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                point(px(0.), px(0.)),
-                size(px(SURFACE_WIDTH), px(height)),
-            ))),
-            #[cfg(target_os = "windows")]
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
             kind: WindowKind::PopUp,
             // Keep the native window hidden until its input and activation styles are set.
-            #[cfg(target_os = "windows")]
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
             show: false,
             #[cfg(target_os = "linux")]
             kind: WindowKind::LayerShell(LayerShellOptions {
@@ -591,6 +598,8 @@ fn open(
             }),
             #[cfg(target_os = "linux")]
             display_id: display.map(|display| display.id()),
+            #[cfg(target_os = "macos")]
+            display_id: Some(display.id()),
             focus: false,
             app_id: Some("saiki".into()),
             window_background: WindowBackgroundAppearance::Transparent,
@@ -612,6 +621,11 @@ fn open(
     if let Err(error) = handle.update(cx, |_, window, _| {
         configure_windows_overlay(window, Some((position, height)))
     })? {
+        let _ = handle.update(cx, |_, window, _| window.remove_window());
+        return Err(error);
+    }
+    #[cfg(target_os = "macos")]
+    if let Err(error) = handle.update(cx, |_, window, _| configure_macos_overlay(window))? {
         let _ = handle.update(cx, |_, window, _| window.remove_window());
         return Err(error);
     }
@@ -654,6 +668,10 @@ pub fn edit_placement(
 ) -> anyhow::Result<WindowHandle<PlacementEditor>> {
     let display =
         placement_display(cx).ok_or_else(|| anyhow::anyhow!("no display for placement editor"))?;
+    #[cfg(target_os = "macos")]
+    let bounds = display.visible_bounds();
+    #[cfg(not(target_os = "macos"))]
+    let bounds = display.bounds();
     let coordinates = match position {
         Position::Custom { x, y } => (x, y),
         _ => (
@@ -664,9 +682,9 @@ pub fn edit_placement(
     let handle = cx.open_window(
         WindowOptions {
             titlebar: None,
-            window_bounds: Some(WindowBounds::Windowed(display.bounds())),
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
             display_id: Some(display.id()),
-            #[cfg(target_os = "windows")]
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
             kind: WindowKind::PopUp,
             #[cfg(target_os = "windows")]
             show: false,
@@ -769,7 +787,7 @@ impl Render for PlacementEditor {
             }))
             .child(
                 card_view(
-                    &Content::Key(vec!["Ctrl".into(), "Shift".into(), "P".into()]),
+                    &Content::Key(preview_shortcut()),
                     self.super_key_style,
                     None,
                     self.appearance,
@@ -842,19 +860,31 @@ fn placement_coordinate(offset: gpui::Pixels, available: gpui::Pixels, current: 
 }
 
 pub fn demo() -> impl IntoIterator<Item = Stroke> {
+    #[cfg(target_os = "macos")]
+    let launcher = crate::capture::COMMAND;
+    #[cfg(not(target_os = "macos"))]
+    let launcher = SUPER_KEY;
     [
         Stroke::Key {
-            caps: vec!["Ctrl".into(), "Shift".into(), "P".into()],
+            caps: preview_shortcut(),
             shortcut: true,
         },
         Stroke::Key {
-            caps: vec![SUPER_KEY.into(), "Space".into()],
+            caps: vec![launcher.into(), "Space".into()],
             shortcut: true,
         },
     ]
     .into_iter()
     .chain("hello".chars().map(Stroke::Text))
     .chain([Stroke::Space])
+}
+
+fn preview_shortcut() -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    let caps = ["⇧", crate::capture::COMMAND, "P"];
+    #[cfg(not(target_os = "macos"))]
+    let caps = ["Ctrl", "Shift", "P"];
+    caps.map(String::from).into()
 }
 
 fn palette(appearance: Appearance) -> (u32, u32, u32, u32) {
@@ -1107,6 +1137,58 @@ fn custom_surface_top(height: f32, y: u16, scale: f32, surface_height: f32) -> f
 
 fn placement_offset(remaining: f32, position: u16) -> f32 {
     (remaining.max(0.) * f32::from(position) / 1000.).round()
+}
+
+#[cfg(target_os = "macos")]
+fn macos_overlay_bounds(
+    position: Position,
+    visible: Bounds<gpui::Pixels>,
+    height: f32,
+) -> Bounds<gpui::Pixels> {
+    let height = height.min(f32::from(visible.size.height));
+    let width = SURFACE_WIDTH.min(f32::from(visible.size.width));
+    let remaining = f32::from(visible.size.width) - width;
+    let (x, y) = match position {
+        Position::Custom { x, y } => (
+            placement_offset(remaining, x),
+            custom_surface_top(f32::from(visible.size.height), y, 1., height),
+        ),
+        _ => (
+            remaining * (f32::from(position.horizontal()) + 1.) / 2.,
+            if position.is_bottom() {
+                f32::from(visible.size.height) - height
+            } else {
+                0.
+            },
+        ),
+    };
+    Bounds::new(
+        visible.origin + point(px(x), px(y)),
+        size(px(width), px(height)),
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn configure_macos_overlay(window: &Window) -> anyhow::Result<()> {
+    use objc2_app_kit::NSView;
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    let RawWindowHandle::AppKit(handle) = HasWindowHandle::window_handle(window)
+        .map_err(|error| anyhow::anyhow!("get overlay window handle: {error}"))?
+        .as_raw()
+    else {
+        anyhow::bail!("expected a macOS window");
+    };
+    // GPUI's AppKit handle points to its live NSView, on the main thread.
+    let view = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+    let window = view
+        .window()
+        .ok_or_else(|| anyhow::anyhow!("overlay has no native window"))?;
+    window.setIgnoresMouseEvents(true);
+    window.setHidesOnDeactivate(false);
+    window.setHasShadow(false);
+    window.orderFrontRegardless();
+    Ok(())
 }
 
 #[cfg(any(target_os = "windows", test))]

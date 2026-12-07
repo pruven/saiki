@@ -2,6 +2,8 @@
 
 mod capture;
 mod controls;
+#[cfg(target_os = "macos")]
+mod macos;
 mod overlay;
 mod settings;
 #[cfg(target_os = "linux")]
@@ -14,6 +16,7 @@ mod updates;
 #[cfg(target_os = "linux")]
 use anyhow::Context as _;
 use anyhow::{Result, bail};
+#[cfg(not(target_os = "macos"))]
 use async_channel::Receiver;
 #[cfg(target_os = "linux")]
 use futures_lite::future::{block_on, or};
@@ -21,6 +24,7 @@ use gpui::{App, QuitMode};
 #[cfg(target_os = "linux")]
 use ksni::TrayMethods;
 use std::{cell::RefCell, env, process::ExitCode, rc::Rc};
+#[cfg(not(target_os = "macos"))]
 use tray::Command;
 #[cfg(target_os = "linux")]
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
@@ -72,14 +76,19 @@ fn run() -> Result<()> {
         }
         [arg] if arg == "--help" || arg == "-h" => {
             println!(
-                "Saiki shows keypresses on Wayland and Windows.\n\nUsage: saiki [--demo | --quit | --help | --version]\n\n  --demo  Show a sample stack without opening keyboard devices.\n  --quit  Quit the running Saiki instance."
+                "Saiki shows keypresses on Wayland, Windows, and macOS.\n\nUsage: saiki [--demo | --quit | --help | --version]\n\n  --demo  Show a sample stack without starting capture.\n  --quit  Quit the running Saiki instance."
             );
             return Ok(());
         }
         _ => bail!("unknown arguments. Run saiki --help."),
     };
 
+    #[cfg(not(target_os = "macos"))]
     let (commands, incoming) = async_channel::unbounded();
+    #[cfg(target_os = "macos")]
+    if quit {
+        return macos::quit_running_app();
+    }
     #[cfg(target_os = "linux")]
     let session_bus = if demo {
         None
@@ -117,21 +126,16 @@ fn run() -> Result<()> {
 
     let result = Rc::new(RefCell::new(Ok(())));
     let startup = result.clone();
-    gpui_platform::application().run(move |cx: &mut App| {
-        let opened = if let Some(session) = session {
-            start_session(cx, layer_shell, session, commands, incoming)
-        } else {
-            cx.set_quit_mode(QuitMode::LastWindowClosed);
-            overlay::show(
-                cx,
-                &mut None,
-                settings::Position::load(),
-                settings::FadeDelay::load().duration(),
-                settings::SuperKeyStyle::load(),
-                settings::Appearance::load(),
-                false,
-                overlay::demo(),
-            )
+    let app = gpui_platform::application();
+    #[cfg(target_os = "macos")]
+    app.on_reopen(macos::reopen);
+    app.run(move |cx: &mut App| {
+        #[cfg(target_os = "macos")]
+        let opened = macos::start(cx, demo, layer_shell);
+        #[cfg(not(target_os = "macos"))]
+        let opened = match session {
+            Some(session) => start_session(cx, layer_shell, session, commands, incoming),
+            None => show_demo(cx),
         };
         if let Err(error) = opened {
             *startup.borrow_mut() = Err(error);
@@ -139,6 +143,20 @@ fn run() -> Result<()> {
         }
     });
     result.replace(Ok(()))
+}
+
+fn show_demo(cx: &mut App) -> Result<()> {
+    cx.set_quit_mode(QuitMode::LastWindowClosed);
+    overlay::show(
+        cx,
+        &mut None,
+        settings::Position::load(),
+        settings::FadeDelay::load().duration(),
+        settings::SuperKeyStyle::load(),
+        settings::Appearance::load(),
+        false,
+        overlay::demo(),
+    )
 }
 
 #[cfg(target_os = "linux")]
@@ -251,7 +269,7 @@ fn overlay_available() -> Result<bool> {
     }))
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 fn overlay_available() -> Result<bool> {
     Ok(true)
 }
@@ -298,7 +316,7 @@ fn start_session(
 
 // Status notifications are drained separately from command-channel closure. Once
 // statuses close, leave that branch pending so it cannot cause a busy loop.
-#[cfg(any(target_os = "windows", test))]
+#[cfg(any(target_os = "windows", all(test, target_os = "linux")))]
 async fn next_windows_command(
     incoming: &Receiver<Command>,
     statuses: &Receiver<&'static str>,
@@ -322,7 +340,7 @@ async fn next_windows_command(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "macos")))]
 mod tests {
     use super::*;
 

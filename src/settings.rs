@@ -192,8 +192,10 @@ impl Default for SuperKeyStyle {
 }
 
 impl SuperKeyStyle {
+    #[cfg(not(target_os = "macos"))]
     pub const ALL: [Self; 2] = [Self::Text, Self::WindowsIcon];
 
+    #[cfg(not(target_os = "macos"))]
     pub fn label(self) -> &'static str {
         match self {
             Self::Text => "Super",
@@ -210,6 +212,7 @@ impl SuperKeyStyle {
         }
     }
 
+    #[cfg(not(target_os = "macos"))]
     pub fn save(self) -> io::Result<()> {
         save(
             "super-key-style",
@@ -302,6 +305,10 @@ impl Appearance {
 fn path(name: &str) -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     let dir = env::var_os("APPDATA").map(PathBuf::from)?;
+    #[cfg(target_os = "macos")]
+    let dir = env::var_os("HOME")
+        .map(PathBuf::from)?
+        .join("Library/Application Support");
     #[cfg(target_os = "linux")]
     let dir = env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)

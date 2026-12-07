@@ -73,6 +73,7 @@ fn parse_release(
             ("windows", "aarch64") => &["saiki-windows-arm64-setup.exe", "saiki-windows-arm64.zip"],
             ("linux", "x86_64") => &["saiki-linux-x86_64.tar.gz"],
             ("linux", "aarch64") => &["saiki-linux-aarch64.tar.gz"],
+            ("macos", "aarch64") => &["saiki-macos-aarch64.zip"],
             _ => return None,
         };
         candidates
@@ -102,6 +103,7 @@ mod tests {
                 {"name": "saiki-0.10.0-1-aarch64.pkg.tar.zst"},
                 {"name": "saiki-linux-x86_64.tar.gz"},
                 {"name": "saiki-linux-aarch64.tar.gz"},
+                {"name": "saiki-macos-aarch64.zip"},
                 {"name": "saiki-windows-x86_64.zip"},
                 {"name": "saiki-windows-arm64.zip"},
                 {"name": "saiki-windows-x86_64-setup.exe"},
@@ -113,6 +115,8 @@ mod tests {
             ("linux", "x86_64", Some("saiki-linux-x86_64.tar.gz")),
             ("linux", "aarch64", Some("saiki-linux-aarch64.tar.gz")),
             ("linux", "riscv64", None),
+            ("macos", "aarch64", Some("saiki-macos-aarch64.zip")),
+            ("macos", "x86_64", None),
             ("windows", "x86_64", Some("saiki-windows-x86_64-setup.exe")),
             ("windows", "aarch64", Some("saiki-windows-arm64-setup.exe")),
         ] {

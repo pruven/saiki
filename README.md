@@ -2,7 +2,7 @@
 
 ![Saiki showing a typed word and two shortcuts](preview.png)
 
-Saiki shows your keystrokes in a click-through overlay for demos and screen recordings on Wayland and Windows. Rounded charcoal cards stack newest first along either screen edge and fade after the selected delay. Saiki renders them with [GPUI](https://gpui.rs/). The card style and motion take cues from [Hokum’s notifications](https://github.com/anomalyco/hokum).
+Saiki shows your keystrokes in a click-through overlay for demos and screen recordings on Wayland, Windows, and macOS. Rounded charcoal cards stack newest first along either screen edge and fade after the selected delay. Saiki renders them with [GPUI](https://gpui.rs/). The card style and motion take cues from [Hokum’s notifications](https://github.com/anomalyco/hokum).
 
 The build pins a [published snapshot of Zed’s GPUI](https://github.com/gpui-archipelago/gpui-unofficial) for its Wayland layer-shell and click-through APIs.
 
@@ -24,11 +24,28 @@ Download `saiki-windows-x86_64-setup.exe` for Intel/AMD PCs or `saiki-windows-ar
 
 The x64 build requires Windows 10 version 1607 or newer; the ARM64 build requires Windows 11. Both require a Direct3D 11 capable GPU. Capture runs without administrator access. The overlay appears on the primary display and stays above ordinary application windows; exclusive fullscreen applications may cover it.
 
+## Install on macOS
+
+On an Apple silicon Mac running macOS 15 or later, download `saiki-macos-aarch64.zip` from [Downloads](https://github.com/pruven/saiki/releases/latest). Extract the ZIP and move **Saiki.app** to Applications. Release bundles use an ad-hoc signature and macOS may block a downloaded bundle. You can also build the app locally with the instructions below.
+
+Open Saiki and choose **Start capture**. Enable Saiki under **System Settings → Privacy & Security → Input Monitoring**, then reopen it and start capture again. Click Saiki in the Dock to reopen its controls or use the Saiki menu to start, pause, or quit. [Apple’s Input Monitoring guide](https://support.apple.com/en-bn/guide/mac-help/mchl4cedafb6/mac)
+
+Shortcuts use **⌘ Command**, **⌥ Option**, **⌃ Control**, and **⇧ Shift**. Saiki also shows Fn/Globe, Caps Lock, editing and navigation keys, the numeric keypad, function keys, and dedicated keys for media, volume, brightness, keyboard backlight, Spotlight, Mission Control, Dictation, and Do Not Disturb when macOS delivers those events. The overlay appears on the primary display.
+
 ## Updates
 
 Saiki checks GitHub for a stable release when you first open the controls. Use **Check for updates** to check again. When a newer release is available, **Release notes** opens the release notes. **Download update** opens the installer or installation package for your platform in your browser, preferring Windows setup over the portable ZIP. Follow the installation instructions above to apply a downloaded update.
 
 ## Run from source
+
+On an Apple silicon Mac, install Rust 1.98 or later and Xcode with its Metal compiler, then run:
+
+```sh
+bin/build
+open build/Saiki.app
+```
+
+Run `bin/test` for tests or `open -n build/Saiki.app --args --demo` for the preview. Settings are saved in `~/Library/Application Support/saiki`.
 
 On Windows, install [Rust](https://www.rust-lang.org/tools/install) with the MSVC toolchain and Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK. In PowerShell:
 
@@ -66,7 +83,7 @@ Letters appear together as you type. Space finishes a word, Backspace edits the 
 
 Open **Overlay position** and select **Drag overlay**. Drag the sample card to the desired spot, then select **Save profile**. You can also choose a preset or use the screen map. Select a saved profile to switch to it. To move it, choose a new point on the map and select **Update active profile**. Use **Fade delay** to choose how long cards stay visible after the last key, from 0.5 to 10 seconds. The default is 2.6 seconds. Saiki remembers both settings between launches.
 
-Use **Super key display** to choose **Super** or **Windows icon** on either platform. The setting applies to standalone presses and shortcuts and is remembered between launches. Linux defaults to **Super** and Windows defaults to **Windows icon**.
+On Linux and Windows, use **Super key display** to choose **Super** or **Windows icon**. The setting applies to standalone presses and shortcuts and is remembered between launches. Linux defaults to **Super** and Windows defaults to **Windows icon**.
 
 Click **Preview** or run `build/saiki --demo` to show a sample stack.
 
@@ -78,7 +95,7 @@ Click **Preview** or run `build/saiki --demo` to show a sample stack.
 | Q | Quit |
 | ? | Show shortcuts |
 
-Capture starts paused. On Linux it uses read-only access to the session’s keyboard devices; on Windows it uses a passive keyboard hook. Cards stay in memory. Pause capture before typing sensitive text. Saiki pauses on lock events and desktop inactivity reported by logind on Linux, and when the Windows session locks, disconnects, or switches to a secure desktop. Start capture again after returning to the desktop.
+Capture starts paused. Linux uses read-only access to the session’s keyboard devices, Windows uses a passive keyboard hook, and macOS uses a listen-only Quartz event tap. Cards stay in memory. Pause capture before typing sensitive text. Saiki pauses when the session locks or switches away. Start capture again after returning to the desktop.
 
 ## Linux requirements
 
@@ -103,4 +120,4 @@ Run `bin/test` for keyboard layout, modifier, and stack ordering tests. Use `SAI
 
 To build a Windows installer locally, install Inno Setup 6, run `bin/build.ps1`, then `bin/package.ps1`. For an ARM64 binary, pass `-Arch arm64` to the packaging script. The setup file is written to `release/`.
 
-To publish a release, match the versions in `Cargo.toml` and `Cargo.lock`, and push the matching `vX.Y.Z` tag. GitHub Actions builds and tests Linux and Windows on native x64 and ARM64 runners. It publishes Linux archives with install/uninstall scripts and launcher assets, Windows setup installers, and portable Windows ZIPs with SHA-256 checksums. Running the workflow manually builds downloadable artifacts.
+To publish a release, match the versions in `Cargo.toml` and `Cargo.lock`, and push the matching `vX.Y.Z` tag. GitHub Actions builds and tests Linux and Windows on x64 and ARM64, and macOS on Apple silicon. It publishes Linux archives with install/uninstall scripts and launcher assets, Windows setup installers and portable ZIPs, and a macOS app ZIP with SHA-256 checksums. Running the workflow manually builds downloadable artifacts.
