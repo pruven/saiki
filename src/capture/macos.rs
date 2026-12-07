@@ -61,11 +61,13 @@ impl Keyboard {
         }
         let (sender, receiver) = async_channel::bounded(64);
         let (ready, started) = async_channel::bounded(1);
+        let worker_gamer_mode = gamer_mode.clone();
         thread::Builder::new()
             .name("saiki-event-tap".into())
             .spawn(move || {
                 let capture = Capture {
                     sender,
+                    gamer_mode: worker_gamer_mode,
                     failure: Cell::new(None),
                 };
                 if let Err(error) = capture.run(&ready)
@@ -131,6 +133,7 @@ pub async fn while_unlocked<F: Future<Output = Result<(), CaptureError>>>(
 
 struct Capture {
     sender: Sender<Result<Input, CaptureError>>,
+    gamer_mode: GamerMode,
     failure: Cell<Option<CaptureError>>,
 }
 
@@ -221,7 +224,7 @@ impl Capture {
     }
 }
 
-fn read_input(kind: CGEventType, event: &CGEvent) -> Option<Input> {
+fn read_input(kind: CGEventType, event: &CGEvent, gamer_mode: &GamerMode) -> Option<Input> {
     let flags = CGEvent::flags(Some(event)).bits();
     let field = |name| CGEvent::integer_value_field(Some(event), name);
     let key = || field(CGEventField::KeyboardEventKeycode) as u16;
@@ -254,7 +257,7 @@ fn read_input(kind: CGEventType, event: &CGEvent) -> Option<Input> {
             }
             None
         }
-        _ => {
+        _ if gamer_mode.load(Ordering::Relaxed) => {
             let button = match kind {
                 CGEventType::LeftMouseDown | CGEventType::LeftMouseUp => 1,
                 CGEventType::RightMouseDown | CGEventType::RightMouseUp => 2,
@@ -271,6 +274,7 @@ fn read_input(kind: CGEventType, event: &CGEvent) -> Option<Input> {
             );
             Some(Input::Mouse { button, pressed })
         }
+        _ => None,
     }
 }
 
@@ -290,7 +294,7 @@ unsafe extern "C-unwind" fn event_callback(
     } else if capture.failure.get().is_none()
         && !capture.sender.is_closed()
         && let Some(event) = unsafe { event.as_ref() }
-        && let Some(input) = read_input(kind, event)
+        && let Some(input) = read_input(kind, event, &capture.gamer_mode)
         && matches!(
             capture.sender.try_send(Ok(input)),
             Err(TrySendError::Full(_))
@@ -392,4 +396,50 @@ unsafe extern "C" {
         count: *mut u32,
         text: *mut u16,
     ) -> i32;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mouse_events_use_queue_capacity_only_in_gamer_mode() {
+        let (sender, receiver) = async_channel::bounded(1);
+        let capture = Capture {
+            sender,
+            gamer_mode: GamerMode::default(),
+            failure: Cell::new(None),
+        };
+        let event = CGEvent::new(None).expect("create test event");
+        let dispatch = |kind| {
+            // The test owns both objects throughout this synchronous callback.
+            unsafe {
+                event_callback(
+                    ptr::null_mut(),
+                    kind,
+                    CFRetained::as_ptr(&event).as_ptr(),
+                    ptr::from_ref(&capture).cast_mut().cast(),
+                );
+            }
+        };
+
+        dispatch(CGEventType::LeftMouseDown);
+        dispatch(CGEventType::LeftMouseUp);
+        dispatch(CGEventType::FlagsChanged);
+        assert!(matches!(
+            receiver.try_recv(),
+            Ok(Ok(Input::Modifier { .. }))
+        ));
+        assert_eq!(capture.failure.get(), None);
+
+        capture.gamer_mode.store(true, Ordering::Relaxed);
+        dispatch(CGEventType::LeftMouseDown);
+        assert!(matches!(
+            receiver.try_recv(),
+            Ok(Ok(Input::Mouse {
+                button: 1,
+                pressed: true
+            }))
+        ));
+    }
 }

@@ -28,6 +28,8 @@ The x64 build requires Windows 10 version 1607 or newer; the ARM64 build require
 
 On an Apple silicon Mac running macOS 15 or later, download `saiki-macos-aarch64.zip` from [Downloads](https://github.com/pruven/saiki/releases/latest). Extract the ZIP and move **Saiki.app** to Applications. Release bundles use an ad-hoc signature and macOS may block a downloaded bundle. You can also build the app locally with the instructions below.
 
+If macOS says it can’t verify Saiki and you trust the download, dismiss the alert, then go to **System Settings → Privacy & Security**. Click **Open Anyway** for Saiki and confirm the prompt. [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445)
+
 Open Saiki and choose **Start capture**. Enable Saiki under **System Settings → Privacy & Security → Input Monitoring**, then reopen it and start capture again. Click Saiki in the Dock to reopen its controls or use the Saiki menu to start, pause, or quit. [Apple’s Input Monitoring guide](https://support.apple.com/en-bn/guide/mac-help/mchl4cedafb6/mac)
 
 Shortcuts use **⌘ Command**, **⌥ Option**, **⌃ Control**, and **⇧ Shift**. Saiki also shows Fn/Globe, Caps Lock, editing and navigation keys, the numeric keypad, function keys, and dedicated keys for media, volume, brightness, keyboard backlight, Spotlight, Mission Control, Dictation, and Do Not Disturb when macOS delivers those events. The overlay appears on the primary display.
